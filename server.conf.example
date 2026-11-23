@@ -1,0 +1,26 @@
+# localfs example configuration — copy to server.conf to auto-load it.
+#
+#   cp server.conf.example server.conf && localfs
+#
+# Comments start with '#' or ';'. Inline comments need whitespace before '#'.
+# Values may be "double quoted" (with \" \\ \n \t \# escapes) or 'literal'.
+# Relative paths are resolved against the directory containing this file.
+
+host    = 127.0.0.1          # 0.0.0.0 to share on your LAN
+theme   = catppuccin         # catppuccin | dracula | nord | gruvbox | mono
+
+watch                        # bare boolean key = true (live reload)
+spa     = false
+cors    = false
+cache   = false
+
+# header = "X-Frame-Options: DENY"
+# auth   = "admin:change-me"
+
+folder  = ./site             # each `folder` starts a server block
+port    = 8080
+# route = /assets=./shared-assets
+
+# folder = ./docs
+# port   = 8081
+# dir_list = yes
