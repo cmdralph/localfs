@@ -142,6 +142,7 @@ ln -s "style.css" "$SITE/alias.css"
 mkfifo "$SITE/pipe.fifo" 2>/dev/null || true
 
 printf '%slocalfs test suite%s  %s(%s)%s\n' "$C_B" "$C_N" "$C_DIM" "$BIN" "$C_N"
+printf '%s%s%s\n' "$C_DIM" "$(curl --version | head -1 | cut -d' ' -f1-2)" "$C_N"
 
 # ------------------------------------------------------------------ basics
 
@@ -213,9 +214,12 @@ expect "SSE disabled without --watch → 404" 404 "$(status /__localfs/events)"
 
 section "Security boundaries"
 expect "../ traversal → 400" 400 "$(status /../../etc/passwd --path-as-is)"
-expect "encoded %2e%2e → 400" 400 "$(status '/%2e%2e/%2e%2e/etc/passwd')"
-expect "mixed %2e. traversal → 400" 400 "$(status '/sub%20dir/%2e./%2e./etc/passwd')"
-expect "encoded slash traversal → 400" 400 "$(status '/..%2f..%2fetc%2fpasswd')"
+# --path-as-is: newer curl normalises (percent-encoded) dot segments client-side.
+expect "encoded %2e%2e → 400" 400 "$(status '/%2e%2e/%2e%2e/etc/passwd' --path-as-is)"
+expect "mixed %2e. traversal → 400" 400 "$(status '/sub%20dir/%2e./%2e./etc/passwd' --path-as-is)"
+expect "encoded slash traversal → 400" 400 "$(status '/..%2f..%2fetc%2fpasswd' --path-as-is)"
+expect_match "raw %2e%2e on the wire → 400" "^HTTP/1.1 400" "$(raw 'GET /%2e%2e/%2E%2E/etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n')"
+expect_match "raw ../ on the wire → 400" "^HTTP/1.1 400" "$(raw 'GET /sub/../../etc/passwd HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n')"
 expect "null byte %00 → 400" 400 "$(status '/index.html%00.txt')"
 expect "invalid escape → 400" 400 "$(status '/%zz')"
 expect "truncated escape → 400" 400 "$(status '/abc%4')"
