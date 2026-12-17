@@ -368,12 +368,46 @@ static void kq_add_cb(void *ud, const char *path, bool is_dir, const struct stat
     w->root = root;
 }
 
-static void kq_rebuild(void) {
+static int path_cmp(const void *a, const void *b) {
+    return strcmp(*(char *const *)a, *(char *const *)b);
+}
+
+/*
+ * Re-open every watch. A directory NOTE_WRITE doesn't say which entry
+ * appeared, so with `report_new` the file set before and after the rescan
+ * is compared and newly created files are reported by name (letting a new
+ * stylesheet take the CSS hot-swap path, and logs name the real file).
+ */
+static void kq_rebuild(bool report_new) {
+    char **old = NULL;
+    size_t nold = 0;
+    if (report_new && KQ.n) {
+        old = xmalloc(KQ.n * sizeof(char *));
+        for (size_t i = 0; i < KQ.n; i++) {
+            if (KQ.w[i].is_dir) continue;
+            old[nold++] = KQ.w[i].path;
+            KQ.w[i].path = NULL; /* ownership moves to `old` */
+        }
+        qsort(old, nold, sizeof(char *), path_cmp);
+    }
+
     kq_clear();
     KQ.truncated = false;
     walk_roots(kq_add_cb, NULL);
     if (KQ.truncated) {
         log_event(EV_WARN, -1, "live reload: watching first %zu entries (open-file limit reached)", KQ.n);
+    }
+
+    if (report_new) {
+        for (size_t i = 0; i < KQ.n; i++) {
+            const KWatch *w = &KQ.w[i];
+            if (w->is_dir) continue;
+            if (!nold || !bsearch(&w->path, old, nold, sizeof(char *), path_cmp)) {
+                record_change(w->root->site, rel_to_root(w->root, w->path));
+            }
+        }
+        for (size_t i = 0; i < nold; i++) free(old[i]);
+        free(old);
     }
 }
 
@@ -394,7 +428,7 @@ static bool kq_init(void) {
         KQ.kq = -1;
         return false;
     }
-    kq_rebuild();
+    kq_rebuild(false);
     return true;
 }
 
@@ -438,7 +472,7 @@ static void kq_loop(void) {
         if (any_pending() && time_mono_us() >= W.deadline_us) {
             if (W.need_rescan) {
                 W.need_rescan = false;
-                kq_rebuild();
+                kq_rebuild(true);
             }
             flush_pending();
         }

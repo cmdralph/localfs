@@ -371,7 +371,9 @@ expect "valid config → exit 0" 0 "$?"
 expect_match "theme from config" "theme +nord" "$OUT"
 expect_match "quoted value keeps #" "X-Quoted: has # hash" "$OUT"
 expect_match "single quotes are literal" 'X-Single: literal \\n' "$OUT"
-expect_match "folder relative to config dir" "folder +$CONF/www" "$OUT"
+# Resolve symlinks (macOS: /var -> /private/var) and doubled slashes from $TMPDIR.
+CONF_REAL=$(cd "$CONF" && pwd -P)
+expect_match "folder relative to config dir" "folder +$CONF_REAL/www\$" "$OUT"
 expect_match "port from config" ":18555/" "$OUT"
 expect_match "bare boolean key" "cors" "$OUT"
 OUT=$(cd "$CONF" && "$BIN" --list 2>&1)
