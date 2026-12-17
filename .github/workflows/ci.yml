@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · ${{ matrix.build }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+        build: [release, sanitizers]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (release)
+        if: matrix.build == 'release'
+        run: make CFLAGS=-Werror
+
+      - name: Build (ASan + UBSan)
+        if: matrix.build == 'sanitizers'
+        run: make debug
+
+      - name: Test
+        run: |
+          BIN=./localfs
+          [ "${{ matrix.build }}" = "sanitizers" ] && BIN=./localfs-debug
+          LOCALFS_BIN=$BIN bash tests/test.sh
